@@ -1,0 +1,68 @@
+name: Sync upstream release
+
+# Checks daily for a new upstream PairDrop release, merges it into the local
+# branch (which carries Brad's patches), and opens an issue with the update
+# command for the container. It never touches the running container.
+
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out local branch
+        uses: actions/checkout@v4
+        with:
+          ref: local
+          fetch-depth: 0
+
+      - name: Merge latest upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSIGNEE: ${{ github.repository_owner }}
+          UPSTREAM_URL: https://github.com/schlagmichdoch/PairDrop.git
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch upstream --tags --force --quiet
+
+          TAG=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          if [ -z "$TAG" ]; then
+            echo "No upstream release tags found"
+            exit 1
+          fi
+
+          if git merge-base --is-ancestor "$TAG" HEAD; then
+            echo "$TAG is already merged, nothing to do"
+            exit 0
+          fi
+
+          notify() {
+            if [ "$(gh issue list --state open --search "in:title \"$1\"" --json number --jq 'length')" = "0" ]; then
+              gh issue create --title "$1" --body "$2" --assignee "$ASSIGNEE"
+            else
+              echo "Issue \"$1\" is already open"
+            fi
+          }
+
+          if ! git merge --no-edit "$TAG"; then
+            git merge --abort
+            notify "PairDrop $TAG has a merge conflict" "$(printf 'Merging upstream %s into the local branch hit a conflict, so nothing was changed and the container was not touched.\n\nThe patches in util.js and ws-server.js probably need reworking against the new release.\n\nRelease notes: https://github.com/schlagmichdoch/PairDrop/releases/tag/%s\n' "$TAG" "$TAG")"
+            exit 0
+          fi
+
+          if ! git push origin HEAD:local; then
+            notify "PairDrop $TAG merged but the push failed" "$(printf 'Upstream %s merged cleanly in the workflow, but pushing to the local branch was rejected. This usually means the release changed files under .github/workflows, which the built-in token is not allowed to push. Merge it by hand from the container or a clone, then update.\n\nRelease notes: https://github.com/schlagmichdoch/PairDrop/releases/tag/%s\n' "$TAG" "$TAG")"
+            exit 1
+          fi
+
+          notify "PairDrop $TAG merged, ready to update" "$(printf 'PairDrop %s was merged into the local branch with your patches.\n\nRun this in the PairDrop container (CT 128) shell:\n\n    cd /opt/pairdrop && git pull && npm install && systemctl restart pairdrop\n\nThen retest a transfer from your phone over mobile data.\n\nRelease notes: https://github.com/schlagmichdoch/PairDrop/releases/tag/%s\n' "$TAG" "$TAG")"
