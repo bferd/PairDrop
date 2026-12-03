@@ -38,7 +38,7 @@ if (!navigator.clipboard) {
 }
 
 // Polyfills
-window.isRtcSupported = !!(window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection);
+window.isRtcSupported = false;
 
 window.hiddenProperty = 'hidden' in document
     ? 'hidden'

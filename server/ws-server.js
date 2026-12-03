@@ -51,6 +51,7 @@ export default class PairDropWsServer {
             return;
         }
 
+        this._setKeepAliveTimerToNow(sender);
         switch (message.type) {
             case 'disconnect':
                 this._onDisconnect(sender);
