@@ -1,11 +1,13 @@
 class ServerConnection {
 
     constructor() {
+        this._lastMessageTime = Date.now();
+
         Events.on('pagehide', _ => this._disconnect());
         Events.on(window.visibilityChangeEvent, _ => this._onVisibilityChange());
 
         if (navigator.connection) {
-            navigator.connection.addEventListener('change', _ => this._reconnect());
+            navigator.connection.addEventListener('change', _ => this._onNetworkChange());
         }
 
         Events.on('room-secrets', e => this.send({ type: 'room-secrets', roomSecrets: e.detail }));
@@ -132,6 +134,7 @@ class ServerConnection {
     }
 
     _onMessage(msg) {
+        this._lastMessageTime = Date.now();
         msg = JSON.parse(msg);
         if (msg.type !== 'ping') console.log('WS receive:', msg);
         switch (msg.type) {
@@ -293,8 +296,29 @@ class ServerConnection {
     }
 
     _onVisibilityChange() {
-        if (window.hiddenProperty) return;
+        if (document[window.hiddenProperty]) return;
+
+        // After a suspension the socket can look open but be dead: drop it and connect again
+        if (this._isSocketStale()) this._disconnect();
+
         this._connect();
+    }
+
+    _onNetworkChange() {
+        if (!this._isConnected()) {
+            this._reconnect();
+            return;
+        }
+
+        // Keep a healthy connection so that running transfers are not interrupted.
+        // The server pings every second, so a socket that stays silent is dead.
+        setTimeout(() => {
+            if (this._isSocketStale()) this._reconnect();
+        }, 6000);
+    }
+
+    _isSocketStale() {
+        return this._isConnected() && Date.now() - this._lastMessageTime > 5000;
     }
 
     _isConnected() {
