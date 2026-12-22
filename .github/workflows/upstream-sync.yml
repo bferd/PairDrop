@@ -3,6 +3,10 @@ name: Sync upstream release
 # Checks daily for a new upstream PairDrop release, merges it into the local
 # branch (which carries Brad's patches), and opens an issue with the update
 # command for the container. It never touches the running container.
+#
+# Upstream's own files under .github/workflows are never merged: the built-in
+# token is not allowed to push changes to workflow files, and this fork does
+# not use upstream's workflows.
 
 on:
   schedule:
@@ -47,21 +51,36 @@ jobs:
           fi
 
           notify() {
-            if [ "$(gh issue list --state open --search "in:title \"$1\"" --json number --jq 'length')" = "0" ]; then
-              gh issue create --title "$1" --body "$2" --assignee "$ASSIGNEE"
-            else
+            if [ "$(gh issue list --state open --search "in:title \"$1\"" --json number --jq 'length')" != "0" ]; then
               echo "Issue \"$1\" is already open"
+              return 0
             fi
+            if gh issue create --title "$1" --body "$2" --assignee "$ASSIGNEE"; then
+              return 0
+            fi
+            echo "::warning::Creating the issue with an assignee failed, retrying without one"
+            if gh issue create --title "$1" --body "@$ASSIGNEE $2"; then
+              return 0
+            fi
+            echo "::error::Could not create the issue, see the messages above"
+            return 1
           }
 
-          if ! git merge --no-edit "$TAG"; then
+          # Never take upstream's changes to workflow files: keep the fork's own version
+          git config merge.ours.driver true
+          printf '.github/workflows/* merge=ours\n' >> .git/info/attributes
+
+          if ! git merge --no-commit --no-ff "$TAG"; then
             git merge --abort
             notify "PairDrop $TAG has a merge conflict" "$(printf 'Merging upstream %s into the local branch hit a conflict, so nothing was changed and the container was not touched.\n\nThe patches in util.js and ws-server.js probably need reworking against the new release.\n\nRelease notes: https://github.com/schlagmichdoch/PairDrop/releases/tag/%s\n' "$TAG" "$TAG")"
             exit 0
           fi
 
+          git restore --source=HEAD --staged --worktree -- .github/workflows
+          git commit --no-edit
+
           if ! git push origin HEAD:local; then
-            notify "PairDrop $TAG merged but the push failed" "$(printf 'Upstream %s merged cleanly in the workflow, but pushing to the local branch was rejected. This usually means the release changed files under .github/workflows, which the built-in token is not allowed to push. Merge it by hand from the container or a clone, then update.\n\nRelease notes: https://github.com/schlagmichdoch/PairDrop/releases/tag/%s\n' "$TAG" "$TAG")"
+            notify "PairDrop $TAG merged but the push failed" "$(printf 'Upstream %s merged cleanly in the workflow, but pushing to the local branch was rejected. See the failed run in the Actions tab for the reason.\n\nRelease notes: https://github.com/schlagmichdoch/PairDrop/releases/tag/%s\n' "$TAG" "$TAG")"
             exit 1
           fi
 
