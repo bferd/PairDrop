@@ -57,6 +57,10 @@ conf.signalingServer = process.env.SIGNALING_SERVER && process.env.SIGNALING_SER
 
 conf.ipv6Localize = parseInt(process.env.IPV6_LOCALIZE) || false;
 
+// Name of the request header that carries the client IP, set by a trusted reverse proxy (e.g. x-real-ip).
+// If set, only this header is used. If unset, cf-connecting-ip and x-forwarded-for are trusted as before.
+conf.clientIpHeader = (process.env.CLIENT_IP_HEADER || '').trim().toLowerCase();
+
 let rateLimit = false;
 if (process.argv.includes('--rate-limit') || process.env.RATE_LIMIT === "true") {
     rateLimit = 5;

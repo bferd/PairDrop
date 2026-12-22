@@ -42,7 +42,14 @@ export default class Peer {
     }
 
     _setIP(request) {
-        if (request.headers['cf-connecting-ip']) {
+        if (this.conf.clientIpHeader) {
+            // only trust the header that the reverse proxy sets itself
+            const value = request.headers[this.conf.clientIpHeader];
+            this.ip = (typeof value === 'string' && value)
+                ? value.split(/\s*,\s*/)[0]
+                : (request.socket.remoteAddress ?? '');
+        }
+        else if (request.headers['cf-connecting-ip']) {
             this.ip = request.headers['cf-connecting-ip'].split(/\s*,\s*/)[0];
         }
         else if (request.headers['x-forwarded-for']) {

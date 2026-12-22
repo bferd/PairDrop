@@ -15,6 +15,8 @@ Patches carried:
   * Pair key guessing is limited across all connections, not just per connection.
   * Paired device names are rendered as text, not HTML (same change as upstream PR #537), and room secret bookkeeping is fixed.
   * Malformed messages are ignored instead of throwing.
+* **Trusted client IP header.** Upstream trusts `cf-connecting-ip` and `x-forwarded-for` from any client, so a client could fake its IP to join another network's discovery room (upstream issue #510). Set `CLIENT_IP_HEADER` (for example `x-real-ip`) to use only the header that your reverse proxy sets itself. If unset, behavior is unchanged.
+* **Reconnect fixes.** Returning to the app after a suspension reconnects (upstream issue #498), and network change events no longer drop a healthy connection during a transfer (upstream issue #515).
 * **ua-parser-js 2.x import.** Upstream v1.11.5 fails to start on a fresh install because of this import, so it is fixed here.
 
 ## How it stays current
