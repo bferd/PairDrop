@@ -9,15 +9,17 @@ Patches carried:
 
 * **WebSocket relay for every client.** `WS_FALLBACK=true` only enables the server relay, and the client uses it only when WebRTC is unsupported. This fork forces the relay for all clients, so transfers work on networks where WebRTC cannot connect (for example mobile data). Upstream tracking: issue #228 and the WIP branch `implement-ws-peers-as-fallback`.
 * **Keepalive during relay transfers.** The server only reset its heartbeat on `pong`, so large relayed transfers were dropped part way. Any received message now resets it.
-* **Security fixes** found while reviewing the server code (details in the commit messages):
-  * A client could join a public room named `__proto__`, which polluted the room registry and leaked the secrets of private pairing rooms to it. Room registries no longer have a prototype and public room ids must be 5 letters.
-  * Only members of a room can relay messages into it, delete it, or regenerate its secret.
-  * Pair key guessing is limited across all connections, not just per connection.
-  * Paired device names are rendered as text, not HTML (same change as upstream PR #537), and room secret bookkeeping is fixed.
-  * Malformed messages are ignored instead of throwing.
+* **Security fixes.** Several server and client security fixes found while reviewing the code, including one that could expose private pairing room secrets to unauthenticated clients.
 * **Trusted client IP header.** Upstream trusts `cf-connecting-ip` and `x-forwarded-for` from any client, so a client could fake its IP to join another network's discovery room (upstream issue #510). Set `CLIENT_IP_HEADER` (for example `x-real-ip`) to use only the header that your reverse proxy sets itself. If unset, behavior is unchanged.
 * **Reconnect fixes.** Returning to the app after a suspension reconnects (upstream issue #498), and network change events no longer drop a healthy connection during a transfer (upstream issue #515).
 * **ua-parser-js 2.x import.** Upstream v1.11.5 fails to start on a fresh install because of this import, so it is fixed here.
+
+## Running this fork
+
+* **`WS_FALLBACK=true` is required.** This fork sends every transfer through the server relay, so without this setting transfers fail. All file data passes through your server, so plan for the bandwidth. Nothing is stored on it.
+* **`CLIENT_IP_HEADER` is optional but recommended behind a reverse proxy.** Set it to the name of a header that your proxy sets itself (for example `x-real-ip`) and PairDrop will ignore `cf-connecting-ip` and `x-forwarded-for`, which clients can fake. Only use it if your proxy overwrites that header on every request. Unset, the upstream behavior is unchanged.
+* With nginx behind Cloudflare, make nginx trust `CF-Connecting-IP` only from Cloudflare's published ranges (`set_real_ip_from` plus `real_ip_header CF-Connecting-IP`) and pass `$remote_addr` as `X-Real-IP`.
+* Example systemd environment for a bare install: `WS_FALLBACK=true` and `CLIENT_IP_HEADER=x-real-ip`.
 
 ## How it stays current
 
