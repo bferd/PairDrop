@@ -1,3 +1,30 @@
+> **This is a personal fork of [schlagmichdoch/PairDrop](https://github.com/schlagmichdoch/PairDrop).**
+> It is not the official project. For the real thing, use the upstream repository and [pairdrop.net](https://pairdrop.net).
+
+## Why this fork exists
+
+I run PairDrop on a home server so friends can send me files from their phones over mobile data, without opening any ports and without asking anyone to change browser settings. Upstream could not do that and some problems were still open after months, so this fork carries a small set of patches on the `local` branch (the default branch here).
+
+Patches carried:
+
+* **WebSocket relay for every client.** `WS_FALLBACK=true` only enables the server relay, and the client uses it only when WebRTC is unsupported. This fork forces the relay for all clients, so transfers work on networks where WebRTC cannot connect (for example mobile data). Upstream tracking: issue #228 and the WIP branch `implement-ws-peers-as-fallback`.
+* **Keepalive during relay transfers.** The server only reset its heartbeat on `pong`, so large relayed transfers were dropped part way. Any received message now resets it.
+* **Security fixes** found while reviewing the server code (details in the commit messages):
+  * A client could join a public room named `__proto__`, which polluted the room registry and leaked the secrets of private pairing rooms to it. Room registries no longer have a prototype and public room ids must be 5 letters.
+  * Only members of a room can relay messages into it, delete it, or regenerate its secret.
+  * Pair key guessing is limited across all connections, not just per connection.
+  * Paired device names are rendered as text, not HTML (same change as upstream PR #537), and room secret bookkeeping is fixed.
+  * Malformed messages are ignored instead of throwing.
+* **ua-parser-js 2.x import.** Upstream v1.11.5 fails to start on a fresh install because of this import, so it is fixed here.
+
+## How it stays current
+
+A scheduled GitHub Actions workflow (`.github/workflows/upstream-sync.yml`) merges each new upstream release tag into `local` and opens an issue with the update command. Upstream workflow files are never merged. If a merge conflicts with a patch, the workflow opens an issue instead.
+
+No support is offered for this fork. If you want any of these changes upstream, they are free to take.
+
+---
+
 <div align="center">
   <a href="https://github.com/schlagmichdoch/PairDrop">
     <img src="public/images/android-chrome-512x512.png" alt="Logo"  width="150" height="150">
