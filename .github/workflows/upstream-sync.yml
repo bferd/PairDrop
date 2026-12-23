@@ -2,7 +2,9 @@ name: Sync upstream release
 
 # Checks daily for a new upstream PairDrop release, merges it into the local
 # branch (which carries Brad's patches), and opens an issue with the update
-# command for the container. It never touches the running container.
+# command for the container, and emails the same message through Brevo
+# (secrets BREVO_API_KEY, MAIL_FROM, MAIL_TO). It never touches the running
+# container.
 #
 # Upstream's own files under .github/workflows are never merged: the built-in
 # token is not allowed to push changes to workflow files, and this fork does
@@ -33,6 +35,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ASSIGNEE: ${{ github.repository_owner }}
           UPSTREAM_URL: https://github.com/schlagmichdoch/PairDrop.git
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -51,16 +56,40 @@ jobs:
             exit 0
           fi
 
+          # Email through the Brevo transactional API. Never fails the run: the
+          # issue is the record, the email is only the alert.
+          send_mail() {
+            if [ -z "${BREVO_API_KEY:-}" ] || [ -z "${MAIL_FROM:-}" ] || [ -z "${MAIL_TO:-}" ]; then
+              echo "::warning::BREVO_API_KEY, MAIL_FROM or MAIL_TO is not set, skipping the email"
+              return 0
+            fi
+            rm -f /tmp/brevo-response.txt
+            payload=$(jq -n --arg from "$MAIL_FROM" --arg to "$MAIL_TO" --arg subject "$1" --arg text "$2" \
+              '{sender: {name: "PairDrop updates", email: $from}, to: [{email: $to}], subject: $subject, textContent: $text}')
+            code=$(curl -sS -o /tmp/brevo-response.txt -w '%{http_code}' -X POST https://api.brevo.com/v3/smtp/email \
+              -H "api-key: $BREVO_API_KEY" -H 'content-type: application/json' -H 'accept: application/json' \
+              --data "$payload" || true)
+            if [ "$code" = "201" ]; then
+              echo "Email sent"
+            else
+              echo "::warning::Brevo email failed with HTTP $code"
+              sed 's/[A-Za-z0-9._%+-]*@[A-Za-z0-9.-]*/<email>/g' /tmp/brevo-response.txt || true
+            fi
+            return 0
+          }
+
           notify() {
             if [ "$(gh issue list --state open --search "in:title \"$1\"" --json number --jq 'length')" != "0" ]; then
               echo "Issue \"$1\" is already open"
               return 0
             fi
             if gh issue create --title "$1" --body "$2" --assignee "$ASSIGNEE"; then
+              send_mail "$1" "$2"
               return 0
             fi
             echo "::warning::Creating the issue with an assignee failed, retrying without one"
             if gh issue create --title "$1" --body "@$ASSIGNEE $2"; then
+              send_mail "$1" "$2"
               return 0
             fi
             echo "::error::Could not create the issue, see the messages above"
