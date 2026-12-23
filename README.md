@@ -21,9 +21,48 @@ Patches carried:
 * With nginx behind Cloudflare, make nginx trust `CF-Connecting-IP` only from Cloudflare's published ranges (`set_real_ip_from` plus `real_ip_header CF-Connecting-IP`) and pass `$remote_addr` as `X-Real-IP`.
 * Example systemd environment for a bare install: `WS_FALLBACK=true` and `CLIENT_IP_HEADER=x-real-ip`.
 
+### Install
+
+Needs Node.js 15 or newer (22 is what I run). On a fresh Debian or Ubuntu machine:
+
+```
+git clone -b local https://github.com/bferd/PairDrop.git /opt/pairdrop
+cd /opt/pairdrop && npm install
+```
+
+To try it, run `WS_FALLBACK=true CLIENT_IP_HEADER=x-real-ip npm start` (it listens on port 3000). To keep it running, create `/etc/systemd/system/pairdrop.service`, adjusting the path to `node` (`which node`):
+
+```
+[Unit]
+Description=PairDrop
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/pairdrop
+Environment=WS_FALLBACK=true
+Environment=CLIENT_IP_HEADER=x-real-ip
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then run `systemctl daemon-reload && systemctl enable --now pairdrop` and put your reverse proxy in front of port 3000.
+
+### Update
+
+Each new upstream release is merged into `local` automatically (see below). To update an install:
+
+```
+cd /opt/pairdrop && git pull && npm install && systemctl restart pairdrop
+```
+
+Then retest a transfer from a phone over mobile data.
+
 ## How it stays current
 
-A scheduled GitHub Actions workflow (`.github/workflows/upstream-sync.yml`) merges each new upstream release tag into `local` and opens an issue with the update command. Upstream workflow files are never merged. If a merge conflicts with a patch, the workflow opens an issue instead.
+A scheduled GitHub Actions workflow (`.github/workflows/upstream-sync.yml`) merges each new upstream release tag into `local`, opens an issue with the update command, and emails it to me. Upstream workflow files are never merged. If a merge conflicts with a patch, the workflow opens an issue instead.
 
 No support is offered for this fork. If you want any of these changes upstream, they are free to take.
 
