@@ -1,29 +1,27 @@
-> **This is a personal fork of [schlagmichdoch/PairDrop](https://github.com/schlagmichdoch/PairDrop).**
-> It is not the official project. For the real thing, use the upstream repository and [pairdrop.net](https://pairdrop.net).
+> **Personal fork of [schlagmichdoch/PairDrop](https://github.com/schlagmichdoch/PairDrop), not the official project.** For the real thing, use upstream and [pairdrop.net](https://pairdrop.net).
 
 ## Why this fork exists
 
-I run PairDrop on a home server so friends can send me files from their phones over mobile data, without opening any ports and without asking anyone to change browser settings. Upstream could not do that and some problems were still open after months, so this fork carries a small set of patches on the `local` branch (the default branch here).
+I run PairDrop on a home server to share files between friends from our phones over mobile data, with no open ports and no browser changes on their end. Upstream could not do that and some problems stayed open for months, so the `local` branch (the default here) carries a few patches:
 
-Patches carried:
-
-* **WebSocket relay for every client.** `WS_FALLBACK=true` only enables the server relay, and the client uses it only when WebRTC is unsupported. This fork forces the relay for all clients, so transfers work on networks where WebRTC cannot connect (for example mobile data). Upstream tracking: issue #228 and the WIP branch `implement-ws-peers-as-fallback`.
-* **Keepalive during relay transfers.** The server only reset its heartbeat on `pong`, so large relayed transfers were dropped part way. Any received message now resets it.
-* **Security fixes.** Several server and client security fixes found while reviewing the code, including one that could expose private pairing room secrets to unauthenticated clients.
-* **Trusted client IP header.** Upstream trusts `cf-connecting-ip` and `x-forwarded-for` from any client, so a client could fake its IP to join another network's discovery room (upstream issue #510). Set `CLIENT_IP_HEADER` (for example `x-real-ip`) to use only the header that your reverse proxy sets itself. If unset, behavior is unchanged.
-* **Reconnect fixes.** Returning to the app after a suspension reconnects (upstream issue #498), and network change events no longer drop a healthy connection during a transfer (upstream issue #515).
-* **ua-parser-js 2.x import.** Upstream v1.11.5 fails to start on a fresh install because of this import, so it is fixed here.
+* **Relay for every client.** `WS_FALLBACK=true` only enables the server relay, and upstream clients use it only when WebRTC is unsupported. This fork forces it for all clients, so transfers work where WebRTC cannot connect, such as mobile data. Upstream: issue #228 and branch `implement-ws-peers-as-fallback`.
+* **Keepalive during relay transfers.** The server only reset its heartbeat on `pong`, which dropped large transfers part way. Any received message now resets it.
+* **Security fixes.** Several server and client fixes found while reviewing the code, including one that could expose private pairing room secrets to unauthenticated clients.
+* **Trusted client IP header.** Upstream trusts `cf-connecting-ip` and `x-forwarded-for` from any client, so a client could fake its IP to join another network's discovery room (upstream issue #510). `CLIENT_IP_HEADER` limits trust to one header set by your proxy.
+* **Reconnect fixes.** The app reconnects after a suspension (upstream issue #498), and network change events no longer drop a healthy connection mid-transfer (upstream issue #515).
+* **ua-parser-js 2.x import.** Upstream v1.11.5 fails to start on a fresh install because of it.
 
 ## Running this fork
 
-* **`WS_FALLBACK=true` is required.** This fork sends every transfer through the server relay, so without this setting transfers fail. All file data passes through your server, so plan for the bandwidth. Nothing is stored on it.
-* **`CLIENT_IP_HEADER` is optional but recommended behind a reverse proxy.** Set it to the name of a header that your proxy sets itself (for example `x-real-ip`) and PairDrop will ignore `cf-connecting-ip` and `x-forwarded-for`, which clients can fake. Only use it if your proxy overwrites that header on every request. Unset, the upstream behavior is unchanged.
-* With nginx behind Cloudflare, make nginx trust `CF-Connecting-IP` only from Cloudflare's published ranges (`set_real_ip_from` plus `real_ip_header CF-Connecting-IP`) and pass `$remote_addr` as `X-Real-IP`.
-* Example systemd environment for a bare install: `WS_FALLBACK=true` and `CLIENT_IP_HEADER=x-real-ip`.
+### Settings
+
+* **`WS_FALLBACK=true` is required.** Every transfer goes through your server's relay (nothing is stored), so plan for the bandwidth.
+* **`CLIENT_IP_HEADER` is optional but recommended behind a reverse proxy.** Set it to a header your proxy overwrites on every request (for example `x-real-ip`) and PairDrop ignores `cf-connecting-ip` and `x-forwarded-for`. Unset, upstream behavior is unchanged.
+* With nginx behind Cloudflare, trust `CF-Connecting-IP` only from Cloudflare's published ranges (`set_real_ip_from` plus `real_ip_header CF-Connecting-IP`) and pass `$remote_addr` as `X-Real-IP`.
 
 ### Install
 
-Needs Node.js 15 or newer (22 is what I run). On a fresh Debian or Ubuntu machine:
+Needs Node.js 15 or newer (I run 22). On a fresh Debian or Ubuntu machine:
 
 ```
 git clone -b local https://github.com/bferd/PairDrop.git /opt/pairdrop
@@ -52,7 +50,7 @@ Then run `systemctl daemon-reload && systemctl enable --now pairdrop` and put yo
 
 ### Update
 
-Each new upstream release is merged into `local` automatically (see below). To update an install:
+Each new upstream release is merged into `local` automatically. To update an install:
 
 ```
 cd /opt/pairdrop && git pull && npm install && systemctl restart pairdrop
@@ -62,9 +60,11 @@ Then retest a transfer from a phone over mobile data.
 
 ## How it stays current
 
-A scheduled GitHub Actions workflow (`.github/workflows/upstream-sync.yml`) merges each new upstream release tag into `local`, opens an issue with the update command, and emails it to me. Upstream workflow files are never merged. If a merge conflicts with a patch, the workflow opens an issue instead.
+A scheduled GitHub Actions workflow (`.github/workflows/upstream-sync.yml`) merges each new upstream release tag into `local`, opens an issue with the update command, and emails it to me. Upstream workflow files are never merged. If a merge conflicts with a patch, it opens an issue instead.
 
 No support is offered for this fork. If you want any of these changes upstream, they are free to take.
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support%20this%20project-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/schrothdotca)
 
 ---
 
